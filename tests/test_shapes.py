@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import torch
 
-from grid_rnn.models import ESNConfig, EchoStateNetwork, GCRNConfig, GridCellReservoirNetwork, HybridReservoir
+from grid_rnn.models import (
+    ESNConfig,
+    EchoStateNetwork,
+    GCRNConfig,
+    GridCellReservoirNetwork,
+    HybridReservoir,
+    OscillatoryGridConfig,
+    OscillatoryGridReservoir,
+)
 
 
 def test_reservoir_shapes_batched() -> None:
@@ -15,10 +23,12 @@ def test_reservoir_shapes_batched() -> None:
         ESNConfig(input_dim=3, reservoir_size=11, seed=3),
         GCRNConfig(input_dim=3, num_modules=2, phase_dim=2, features_per_module=4, seed=4),
     )
+    osc = OscillatoryGridReservoir(OscillatoryGridConfig(input_dim=3, num_modules=4, seed=7))
 
     assert esn(x).shape == (4, 12, esn.reservoir_dim)
     assert gcrn(x).shape == (4, 12, gcrn.reservoir_dim)
     assert hybrid(x).shape == (4, 12, hybrid.reservoir_dim)
+    assert osc(x).shape == (4, 12, osc.reservoir_dim)
 
 
 def test_reservoir_shapes_unbatched() -> None:

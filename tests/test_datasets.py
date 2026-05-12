@@ -31,10 +31,12 @@ def test_delayed_memory_target() -> None:
 def test_periodic_and_chaotic_dataset_shapes() -> None:
     quasi = generate_quasiperiodic(length=50, batch_size=3, horizon=4, seed=33)
     path = generate_path_integration(length=50, batch_size=3, dim=2, seed=34)
+    raw_path = generate_path_integration(length=50, batch_size=3, dim=2, seed=34, target_mode="raw")
     mackey = generate_mackey_glass(length=50, batch_size=3, seed=35)
 
     assert quasi.inputs.shape == quasi.targets.shape == (3, 50, 1)
     assert path.inputs.shape == (3, 50, 2)
     assert path.targets.shape == (3, 50, 4)
+    assert raw_path.targets.shape == (3, 50, 2)
     assert mackey.inputs.shape == mackey.targets.shape == (3, 50, 1)
     assert torch.isfinite(path.targets).all()

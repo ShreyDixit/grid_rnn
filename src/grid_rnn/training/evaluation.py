@@ -56,6 +56,24 @@ def evaluate_predictions(
     return out
 
 
+def circular_angle_rmse(
+    y_pred: torch.Tensor,
+    target_positions: torch.Tensor,
+    washout: int = 0,
+) -> float:
+    """RMSE of angular error for interleaved cos/sin predictions."""
+
+    pred = flatten_time_batch(y_pred, washout=washout)
+    pos = flatten_time_batch(target_positions, washout=washout)
+    if pred.shape[-1] != 2 * pos.shape[-1]:
+        msg = f"expected prediction dim {2 * pos.shape[-1]} for positions dim {pos.shape[-1]}, got {pred.shape[-1]}"
+        raise ValueError(msg)
+    pred_pairs = pred.reshape(pred.shape[0], pos.shape[-1], 2)
+    pred_angles = torch.atan2(pred_pairs[..., 1], pred_pairs[..., 0])
+    errors = torch.atan2(torch.sin(pred_angles - pos), torch.cos(pred_angles - pos))
+    return float(torch.sqrt(torch.mean(errors**2)).item())
+
+
 def state_stability_summary(states: torch.Tensor, washout: int = 0) -> dict[str, float]:
     """Summarize reservoir state magnitudes after washout."""
 

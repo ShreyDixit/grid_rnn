@@ -8,6 +8,7 @@ backpropagation through time through the reservoir dynamics.
 from grid_rnn.models.esn import ESNConfig, EchoStateNetwork
 from grid_rnn.models.gcrn import GCRNConfig, GridCellReservoirNetwork
 from grid_rnn.models.hybrid import HybridReservoir
+from grid_rnn.models.oscillatory import OscillatoryGridConfig, OscillatoryGridReservoir
 from grid_rnn.training.ridge import RidgeReadout
 
 __all__ = [
@@ -16,5 +17,7 @@ __all__ = [
     "GCRNConfig",
     "GridCellReservoirNetwork",
     "HybridReservoir",
+    "OscillatoryGridConfig",
+    "OscillatoryGridReservoir",
     "RidgeReadout",
 ]

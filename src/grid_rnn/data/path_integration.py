@@ -17,11 +17,13 @@ def generate_path_integration(
     velocity_scale: float = 0.18,
     boundary: float = 2.0 * math.pi,
     random_initial_position: bool = False,
+    target_mode: str = "circular",
 ) -> SequenceDataset:
     """Generate velocity-to-position integration with periodic boundaries.
 
-    Inputs are velocities. Targets are sin/cos encodings of the wrapped
-    position, which keeps the regression target continuous across the boundary.
+    Inputs are velocities. Circular targets are interleaved as
+    cos(x), sin(x), cos(y), sin(y), ... so the regression target stays
+    continuous across periodic boundaries.
     """
 
     if dim <= 0:
@@ -33,7 +35,12 @@ def generate_path_integration(
     else:
         initial = torch.zeros(batch_size, 1, dim)
     positions = torch.remainder(initial + torch.cumsum(velocities, dim=1), boundary)
-    targets = torch.cat([torch.cos(positions), torch.sin(positions)], dim=-1)
+    if target_mode == "raw":
+        targets = positions
+    elif target_mode == "circular":
+        targets = torch.stack([torch.cos(positions), torch.sin(positions)], dim=-1).reshape(batch_size, length, 2 * dim)
+    else:
+        raise ValueError("target_mode must be 'raw' or 'circular'")
     return SequenceDataset(
         inputs=velocities.float(),
         targets=targets.float(),
@@ -42,6 +49,7 @@ def generate_path_integration(
             "dim": dim,
             "boundary": boundary,
             "random_initial_position": random_initial_position,
+            "target_mode": target_mode,
             "positions": positions.float(),
         },
     )

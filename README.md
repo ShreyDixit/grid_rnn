@@ -10,6 +10,7 @@ The code compares:
 
 - a vanilla Echo State Network (ESN) baseline,
 - a fixed GridCell Reservoir Network (GCRN),
+- a damped OscillatoryGridReservoir branch,
 - a hybrid reservoir that concatenates ESN and GCRN features.
 
 Only the readout is trained in the main experiments, using closed-form ridge
@@ -52,6 +53,25 @@ Results are written to:
 - `results/results.csv`
 - `results/figures/`
 
+The redesigned v2 benchmark adds separately standardized hybrid blocks,
+validation-selected ridge alpha, gamma sweeps for grid-feature scaling, an
+oscillatory grid branch, memory-probe diagnostics, and circular path-integration
+error:
+
+```bash
+uv run python experiments/run_benchmarks_v2.py
+uv run python experiments/plot_results_v2.py
+```
+
+V2 outputs are written to:
+
+- `results/results_v2.json`
+- `results/results_v2.csv`
+- `results/selection_v2.csv`
+- `results/memory_probe_v2.csv`
+- `results/path_trajectories_v2.json`
+- `results/figures_v2/`
+
 Run the GCRN ablations with:
 
 ```bash
@@ -65,7 +85,7 @@ The default benchmark script runs small CPU-friendly versions of:
 - NARMA-10 and NARMA-30,
 - delayed memory with delays 10, 50, 100, and 200,
 - one-step and 10-step quasi-periodic prediction,
-- 2D periodic path integration from velocity,
+- 2D periodic path integration from velocity with circular targets,
 - Mackey-Glass chaotic one-step prediction.
 
 Metrics include MSE, normalized RMSE, train time, reservoir dimension, trained
