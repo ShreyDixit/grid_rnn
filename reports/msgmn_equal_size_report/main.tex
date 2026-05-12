@@ -1,0 +1,473 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{subcaption}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black
+}
+
+\title{\textbf{Multi-Scale Grid Memory Networks}\\
+\large A Reservoir-Computing Prototype with Damped Oscillators, Persistent Phase Codes, and Cross-Scale Beat Features}
+\author{Research prototype report}
+\date{Seven-seed core benchmark snapshot: May 12, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report summarizes the current state of the Multi-Scale Grid Memory Network
+(MSGMN), a pure grid-inspired recurrent reservoir architecture. MSGMN combines
+damped oscillatory memory modules, persistent toroidal phase modules, Fourier
+feature expansions, and cross-scale beat features. The default training regime
+does not use backpropagation through time; recurrent parameters are fixed and
+only a linear ridge readout is fitted. We compare MSGMN-v1 against an Echo State
+Network (ESN), a single oscillatory-grid reservoir, independent modular grid
+reservoirs, and sparse-coupled Modular Grid Reservoir Networks (MGRN). The
+equal-size core benchmark now covers seven deterministic seeds
+\(\{0,1,2,3,4,123,999\}\) at target reservoir dimensions
+\(\{128,256,512,1024\}\). The clearest positive result for MSGMN-v1 is on
+quasi-periodic prediction, where it wins at two sizes and remains competitive at
+the others. The path-integration story is more mixed than the earlier interim
+run: ablations still show that persistent phase features are important, but the
+seven-seed equal-size comparison exposes high variance and weaker robustness.
+Delayed-memory performance remains a weakness. These findings support further
+development of pure grid-inspired reservoirs, but they do not establish a
+broadly superior recurrent architecture.
+\end{abstract}
+
+\section{Introduction}
+
+Grid cells in biological navigation systems represent continuous position using
+multi-scale periodic codes. These codes are often described as toroidal phase
+representations: moving through physical or latent space corresponds to moving
+through phase on one or more periodic manifolds. Reservoir computing offers a
+different computational idea: keep recurrent dynamics fixed, produce a rich
+temporal feature basis, and train only a simple readout.
+
+The MSGMN project asks whether these ideas can be combined. Instead of using a
+generic random recurrent reservoir as in a standard ESN, MSGMN builds the
+reservoir from structured grid-like modules. The goal is not to claim biological
+realism. The goal is to test whether the inductive biases of damped oscillation,
+persistent phase integration, and multi-scale periodic features help temporal
+tasks that involve latent phase, continuous tracking, quasi-periodicity, path
+integration, or long memory.
+
+Earlier phase-only GCRN experiments were negative: wrapped phase features alone
+had near-zero useful memory and hybrid ESN+phase models often ignored the grid
+branch. Damped oscillatory grid reservoirs were much more promising, especially
+on quasi-periodic prediction and some chaotic time-series settings. Sparse
+random inter-module coupling was mixed or harmful, suggesting that preserving
+module geometry may matter more than adding generic recurrence. MSGMN-v1 is the
+next design step: it keeps damped oscillators for fading memory, adds a separate
+persistent phase integrator for path-integration-like state tracking, and uses
+beat features to mix scales without random all-to-all recurrent coupling.
+
+\section{Model}
+
+\subsection{Damped Oscillatory Memory}
+
+For each module \(m\), MSGMN maintains a stack of two-dimensional damped
+oscillators. For oscillator state \(z_t^{(m)} \in \mathbb{R}^{O_m \times 2}\),
+the default update is
+\begin{equation}
+z_{t+1}^{(m)} =
+  \rho_m R(\omega_m) z_t^{(m)} + B_m u_t,
+\end{equation}
+where \(u_t\) is the input, \(0 < \rho_m < 1\), and
+\begin{equation}
+R(\omega) =
+\begin{bmatrix}
+\cos \omega & -\sin \omega \\
+\sin \omega & \cos \omega
+\end{bmatrix}.
+\end{equation}
+The constraint \(\rho_m < 1\) gives the damped branch a fading-memory property.
+The input projection \(B_m\) injects the observed sequence into each oscillator.
+Different modules and oscillators use different time constants and frequencies,
+giving the readout access to short, medium, and long temporal traces.
+
+\subsection{Persistent Toroidal Phase State}
+
+The damped oscillator branch is useful for fading memory, but path integration
+requires a more persistent representation. MSGMN therefore maintains a separate
+toroidal phase state
+\begin{equation}
+\theta_{t+1}^{(m)}
+  =
+  \left(\theta_t^{(m)} + S_m E_m u_t\right) \bmod 2\pi,
+\end{equation}
+where \(S_m\) is a module scale and \(E_m\) is a fixed input projection. This
+phase branch does not decay by default. It is intended to behave like a compact
+periodic integrator, especially for circular path-integration targets.
+
+The important design choice is separation: the damped branch is responsible for
+fading temporal traces, while the phase branch is responsible for persistent
+periodic latent state. This avoids forcing one state type to solve both memory
+and integration.
+
+\subsection{Feature Groups}
+
+The readout sees a concatenated reservoir feature vector \(h_t\). MSGMN-v1 uses
+five feature groups:
+\begin{align}
+h_t = [
+&h_t^{\mathrm{osc\_raw}},
+h_t^{\mathrm{osc\_fourier}},
+h_t^{\mathrm{phase\_sincos}},
+h_t^{\mathrm{phase\_fourier}},
+h_t^{\mathrm{beat}}
+].
+\end{align}
+
+The raw oscillator group includes \(x\), \(y\), radius, and sine/cosine
+transforms of oscillator state. Fourier oscillator features have the form
+\begin{equation}
+\cos(K z_t + \phi), \qquad \sin(K z_t + \phi).
+\end{equation}
+Persistent phase features include
+\begin{equation}
+\cos(\theta_t), \qquad \sin(\theta_t),
+\end{equation}
+and phase Fourier features
+\begin{equation}
+\cos(L \theta_t + \psi), \qquad \sin(L \theta_t + \psi).
+\end{equation}
+Cross-scale beat features are computed from adjacent phase modules:
+\begin{equation}
+\cos(\theta_t^{(m)} - \theta_t^{(n)}),
+\qquad
+\sin(\theta_t^{(m)} - \theta_t^{(n)}),
+\end{equation}
+plus learned random integer-frequency mixtures
+\begin{equation}
+\cos(K_m \theta_t^{(m)} + K_n \theta_t^{(n)} + \phi_{mn}),
+\qquad
+\sin(K_m \theta_t^{(m)} + K_n \theta_t^{(n)} + \phi_{mn}).
+\end{equation}
+These beat features are the primary cross-module interaction mechanism in
+MSGMN-v1. Weak adjacent recurrent coupling exists in the implementation, but it
+is disabled by default.
+
+\subsection{Readout Training}
+
+All compared reservoirs use fixed recurrent dynamics. The trainable model is a
+linear readout fitted by ridge regression. For feature matrix \(X\) and target
+matrix \(Y\), the fitted weights solve
+\begin{equation}
+W_{\mathrm{out}}
+  =
+  \arg\min_W \|XW - Y\|_2^2 + \alpha \|W\|_2^2.
+\end{equation}
+Equivalently, the implementation uses a numerically stable linear solve on
+\((X^\top X + \alpha I)W = X^\top Y\), with an unregularized intercept term.
+
+For MSGMN, feature groups are standardized independently using training-window
+statistics only. Validation selects ridge \(\alpha\) and, when enabled, group
+weights. The default group-weight search is deliberately small:
+\[
+w_{\mathrm{osc}} \in \{1.0\}, \quad
+w_{\mathrm{phase}} \in \{0.3, 1.0\}, \quad
+w_{\mathrm{beat}} \in \{0.0, 0.3, 1.0\}.
+\]
+This makes the comparison less sensitive to raw feature scale while avoiding a
+large hyperparameter search.
+
+\section{Experimental Methodology}
+
+\subsection{Compared Models}
+
+The equal-size comparison includes five models:
+\begin{itemize}
+  \item \textbf{ESN}: sparse fixed recurrent matrix, spectral-radius control,
+  leaky tanh update, ridge readout.
+  \item \textbf{OscGrid}: a single damped oscillatory-grid reservoir with raw,
+  radius, phase, and Fourier features.
+  \item \textbf{IndGrid}: independent modular oscillatory grid modules with no
+  inter-module recurrent coupling.
+  \item \textbf{MGRN}: modular oscillatory grid modules with sparse fixed
+  inter-module recurrent coupling.
+  \item \textbf{MSGMN-v1}: damped oscillators plus persistent phase states and
+  cross-scale beat features. This model contains no ESN branch.
+\end{itemize}
+
+\subsection{Equal-Size Design}
+
+The requested comparison targets reservoir dimensions near
+\(\{128, 256, 512, 1024\}\). ESN size is exact by construction. OscGrid, IndGrid,
+MGRN, and MSGMN-v1 use nearby parameter settings chosen to match the exposed
+reservoir feature dimension as closely as possible. This is important because
+reservoirs with more features have larger readouts and more opportunities to fit
+the training data.
+
+The frozen snapshot in this report contains 100 aggregate rows: five models,
+five core benchmarks, and four target dimensions. Every cell contains the same
+seven seeds, \(\{0,1,2,3,4,123,999\}\). The full aggregate CSV and JSON files are
+archived under \texttt{data/}.
+
+\subsection{Benchmarks}
+
+The core equal-size suite uses five benchmarks:
+\begin{itemize}
+  \item \textbf{NARMA-10}: nonlinear autoregressive moving-average prediction.
+  \item \textbf{Delayed memory, delay 50}: predict \(u_{t-50}\) from current
+  reservoir state.
+  \item \textbf{Quasi-periodic prediction, horizon 10}: predict signals formed
+  from incommensurate sinusoids.
+  \item \textbf{2D circular path integration}: integrate velocity and predict
+  \([\cos x, \sin x, \cos y, \sin y]\).
+  \item \textbf{Mackey--Glass}: one-step chaotic time-series prediction.
+\end{itemize}
+
+The broader project also includes additional delays, horizons, ablations, and
+memory probes. This report focuses on the equal-size multi-seed snapshot because
+it directly answers whether MSGMN-v1 remains competitive when feature count is
+controlled.
+
+\subsection{Metrics}
+
+The primary metric is normalized root mean squared error (NRMSE), reported as
+mean \(\pm\) standard deviation over completed seeds. Lower is better. The
+summary also records readout-selection training time, effective rank of the
+standardized reservoir states, selected ridge alpha, selected MSGMN group
+weights, and actual reservoir dimension.
+
+Effective rank is computed from the singular spectrum of centered reservoir
+states:
+\begin{equation}
+r_{\mathrm{eff}} = \exp \left(-\sum_i p_i \log p_i \right),
+\qquad
+p_i = \frac{\sigma_i}{\sum_j \sigma_j}.
+\end{equation}
+It is a rough diagnostic of how many independent directions the reservoir
+features occupy after washout. It should not be interpreted as a quality score
+by itself: very high effective rank can reflect useful diversity, redundant
+high-dimensional features, or noisy variation.
+
+\section{Results}
+
+\subsection{Equal-Size Multi-Seed Snapshot}
+
+Figure~\ref{fig:eq_nrmse} shows the completed seven-seed equal-size comparison.
+The most robust positive surface for MSGMN-v1 is quasi-periodic prediction. It
+also wins the 1024-dimensional NARMA-10 cell. Path integration is less stable
+than the earlier small benchmark suggested: MSGMN-v1 wins at 512 dimensions, but
+independent grid modules win at 128 and 256, and sparse-coupled MGRN wins at
+1024. Delayed memory is still dominated by ESN, OscGrid, or independent grid
+modules depending on size.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/equal_size_multiseed_nrmse.png}
+  \caption{Equal-size multi-seed comparison. Curves show NRMSE mean with
+  standard-deviation bars over seven completed seeds:
+  \(\{0,1,2,3,4,123,999\}\).}
+  \label{fig:eq_nrmse}
+\end{figure}
+
+Table~\ref{tab:wins} summarizes the best mean NRMSE model in each
+benchmark-by-size cell. In the completed seven-seed snapshot, independent grid
+modules have the most wins, ESN is close behind, and MSGMN-v1 wins four cells.
+This is a useful correction to the interim result: MSGMN-v1 remains interesting,
+but its advantage is not broad.
+
+\begin{table}[htbp]
+\centering
+\caption{Best model counts across benchmark-by-size cells in the frozen
+snapshot. There are 20 cells: five benchmarks times four target dimensions.}
+\label{tab:wins}
+\begin{tabular}{lcp{0.55\linewidth}}
+\toprule
+Model & Best-cell count & Main surfaces of strength \\
+\midrule
+Independent grid & 7 & Delayed memory at 256, Mackey--Glass at 128, NARMA at 256, path integration at 128--256, quasi-periodic at 256--512 \\
+ESN & 6 & Delayed memory at 512--1024, Mackey--Glass at 512--1024, NARMA at 128 and 512 \\
+MSGMN-v1 & 4 & NARMA at 1024, path integration at 512, quasi-periodic at 128 and 1024 \\
+MGRN & 2 & Mackey--Glass at 256 and path integration at 1024 \\
+OscGrid & 1 & Delayed memory at 128 dimensions \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Best mean NRMSE by benchmark and target reservoir dimension in the
+frozen snapshot. Values are mean \(\pm\) standard deviation over completed
+seeds.}
+\label{tab:best_by_dim}
+\small
+\begin{tabular}{llrr}
+\toprule
+Benchmark & Target dim & Best model & NRMSE mean \(\pm\) std \\
+\midrule
+Delayed memory 50 & 128 & OscGrid & \(0.9702 \pm 0.0299\) \\
+Delayed memory 50 & 256 & Independent grid & \(0.9675 \pm 0.0398\) \\
+Delayed memory 50 & 512 & ESN & \(0.9704 \pm 0.0149\) \\
+Delayed memory 50 & 1024 & ESN & \(0.9662 \pm 0.0194\) \\
+Mackey--Glass & 128 & Independent grid & \(0.00074 \pm 0.00013\) \\
+Mackey--Glass & 256 & MGRN & \(0.00473 \pm 0.00088\) \\
+Mackey--Glass & 512 & ESN & \(0.0152 \pm 0.0139\) \\
+Mackey--Glass & 1024 & ESN & \(0.0157 \pm 0.0119\) \\
+NARMA-10 & 128 & ESN & \(0.5308 \pm 0.0400\) \\
+NARMA-10 & 256 & Independent grid & \(0.4826 \pm 0.0458\) \\
+NARMA-10 & 512 & ESN & \(0.5348 \pm 0.0392\) \\
+NARMA-10 & 1024 & MSGMN-v1 & \(0.4881 \pm 0.0407\) \\
+Path integration 2D & 128 & Independent grid & \(1.1680 \pm 0.0973\) \\
+Path integration 2D & 256 & Independent grid & \(1.2909 \pm 0.1127\) \\
+Path integration 2D & 512 & MSGMN-v1 & \(1.1935 \pm 1.2910\) \\
+Path integration 2D & 1024 & MGRN & \(1.3943 \pm 0.1156\) \\
+Quasi-periodic h10 & 128 & MSGMN-v1 & \(0.0269 \pm 0.0339\) \\
+Quasi-periodic h10 & 256 & Independent grid & \(0.00084 \pm 0.00060\) \\
+Quasi-periodic h10 & 512 & Independent grid & \(0.00212 \pm 0.00396\) \\
+Quasi-periodic h10 & 1024 & MSGMN-v1 & \(0.0124 \pm 0.0118\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Rank and Training-Time Diagnostics}
+
+Figure~\ref{fig:eq_rank_time} shows effective rank and readout-selection time
+averaged across the benchmark suite. OscGrid has high effective rank because it
+emits many diverse oscillator/Fourier features. MSGMN-v1 has lower effective
+rank than OscGrid at the same target dimension, but higher than ESN. MSGMN-v1 is
+also slower to select readouts because it performs group-wise standardization and
+a small group-weight validation sweep in addition to ridge alpha selection. Its
+average readout-selection time in the snapshot is about \(2.33\) seconds per
+run, compared with about \(0.35\) seconds for ESN.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/equal_size_multiseed_rank_time.png}
+  \caption{Mean effective rank and readout-selection time from the equal-size
+  snapshot. These are diagnostics, not primary performance metrics.}
+  \label{fig:eq_rank_time}
+\end{figure}
+
+\subsection{Ablation Evidence}
+
+The ablation plots in Figure~\ref{fig:ablations} support the main architectural
+interpretation, but with an important caveat from the seven-seed comparison.
+Removing persistent phase features severely hurts path integration in the
+focused ablation setting, and removing damped oscillators hurts delayed-memory
+and quasi-periodic tasks. However, the equal-size seven-seed run shows that this
+path-integration advantage is not yet robust across seeds and sizes. Beat
+features help some path-integration and nonlinear settings, but the best
+selected beat weight is often zero or modest, which means beat features are
+useful only when controlled. Coupling sweeps show no consistent need for
+recurrent inter-module coupling, and stronger coupling can hurt.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/msgmn_feature_ablation.png}
+    \caption{Feature-group ablations}
+  \end{subfigure}
+  \begin{subfigure}{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/msgmn_coupling_epsilon.png}
+    \caption{Coupling epsilon sweep}
+  \end{subfigure}
+  \caption{MSGMN ablations from the earlier focused ablation run. Persistent
+  phase features are central for path integration, while coupling is not yet a
+  reliable source of improvement.}
+  \label{fig:ablations}
+\end{figure}
+
+\section{Discussion}
+
+The current results suggest a narrower and more interesting story than
+``grid-inspired reservoirs are better.'' MSGMN-v1 is useful on some surfaces,
+but it is not the dominant model in the completed seven-seed equal-size sweep.
+The most stable evidence in its favor is quasi-periodic prediction: MSGMN-v1
+wins the 128- and 1024-dimensional cells and remains in the same regime as the
+independent grid model elsewhere. Its path-integration behavior is scientifically
+interesting but not yet robust. The architecture has the right ingredients for
+circular integration, and ablations support the persistent phase branch, but the
+multi-seed equal-size comparison reveals large variance and only one
+path-integration win.
+
+The same architecture is less convincing on generic delayed memory. This is not
+surprising. Delayed memory rewards clean storage of arbitrary scalar inputs,
+whereas MSGMN-v1 devotes many dimensions to periodic phase features and
+nonlinear expansions. ESN states, despite their simplicity, can be better
+matched to this generic memory-probe objective. The failure mode is especially
+visible at larger dimensions, where MSGMN-v1 sometimes becomes less stable or
+more sensitive to validation choices.
+
+Sparse-coupled MGRN is also mixed. It wins two cells in the completed sweep:
+Mackey--Glass at 256 dimensions and path integration at 1024 dimensions. That is
+better than the interim snapshot suggested, but it is not enough to argue that
+sparse recurrent coupling is generally beneficial. Independent grid modules win
+the largest number of cells overall, which is consistent with the idea that
+preserving oscillator geometry is often more useful than adding random
+inter-module recurrence.
+
+The seven-seed run also shows that validation-selected feature weighting is not
+a solved problem. MSGMN-v1 usually selects phase weight \(0.3\), and it most
+often selects beat weight \(0.0\). This means the current beat expansion is a
+useful option for some tasks but not a universally helpful default. The next
+architecture iteration should treat this as a design clue rather than simply
+adding more features.
+
+\section{Conclusion}
+
+MSGMN-v1 remains a promising pure grid-inspired reservoir, but the completed
+seven-seed comparison is more sober than the interim results. It does not beat
+the baselines broadly. It is strongest on quasi-periodic prediction and has one
+clear high-size NARMA-10 win. The expected path-integration advantage is present
+in ablations and some seeds, but not robust enough yet to call solved. ESNs and
+independent damped oscillatory grids remain strong references, especially on
+delayed memory, Mackey--Glass, and mid-size quasi-periodic prediction.
+
+The most defensible conclusion is that the MSGMN design contains useful
+components but needs refinement. Future versions should preserve the separation
+between damped memory and persistent phase state, while improving phase
+calibration, reducing seed sensitivity, and making beat features more selective.
+
+\section{Future Work}
+
+\begin{itemize}
+  \item Run the same seven-seed comparison on the full benchmark suite rather
+  than only the core five tasks.
+  \item Add a stronger delayed-memory branch or readout regularization scheme
+  without introducing an ESN component.
+  \item Explore deterministic scale layouts for phase modules rather than fully
+  random input projections.
+  \item Replace broad beat-feature expansion with a smaller structured basis
+  chosen for path integration and quasi-periodic signals.
+  \item Investigate why MSGMN-v1 path-integration performance is seed-sensitive
+  and does not improve monotonically with reservoir dimension.
+  \item Add confidence intervals, paired seed-wise statistical tests, and
+  per-seed trajectory plots for path integration.
+\end{itemize}
+
+\appendix
+\section{Reproducibility Notes}
+
+The frozen report snapshot lives in:
+\begin{itemize}
+  \item \texttt{data/equal\_size\_multiseed\_summary\_snapshot.csv}
+  \item \texttt{data/equal\_size\_multiseed\_summary\_snapshot.json}
+  \item \texttt{data/msgmn\_ablation\_snapshot.csv}
+\end{itemize}
+
+The live project commands are:
+\begin{verbatim}
+uv sync
+uv run pytest
+uv run python experiments/equal_size_multiseed.py --suite core \
+  --dims 128 256 512 1024 --seeds 0 1 2 3 4 123 999 \
+  --prefix equal_size_multiseed
+uv run python experiments/plot_equal_size_multiseed.py
+\end{verbatim}
+
+\end{document}

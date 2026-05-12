@@ -3,6 +3,10 @@ from __future__ import annotations
 import torch
 
 from grid_rnn.models import OscillatoryGridConfig, OscillatoryGridReservoir
+from grid_reservoir.models import (
+    OscillatoryGridConfig as MGRNOscillatoryGridConfig,
+    OscillatoryGridReservoir as MGRNOscillatoryGridReservoir,
+)
 
 
 def test_oscillatory_grid_shapes() -> None:
@@ -42,3 +46,16 @@ def test_oscillatory_grid_deterministic_seed() -> None:
     b = OscillatoryGridReservoir(cfg)
 
     assert torch.allclose(a(x), b(x))
+
+
+def test_mgrn_oscillatory_grid_shape_and_raw_features() -> None:
+    x = torch.randn(2, 16, 2)
+    model = MGRNOscillatoryGridReservoir(
+        MGRNOscillatoryGridConfig(input_dim=2, num_oscillators=5, features_per_module=6, seed=44)
+    )
+
+    states = model(x)
+
+    assert states.shape == (2, 16, model.reservoir_dim)
+    assert model.reservoir_dim == 2 * 5 + 5 + 2 * 5 + 2 * 6
+    assert torch.all(model.rho < 1.0)

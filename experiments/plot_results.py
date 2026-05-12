@@ -1,6 +1,15 @@
-"""Plot benchmark summaries saved by experiments/run_benchmarks.py."""
+"""Plot MSGMN benchmark and ablation results."""
 
 from __future__ import annotations
+
+from msgmn_plot_results import main
+
+
+if __name__ == "__main__":
+    main()
+    raise SystemExit
+
+'''Legacy plot code below is bypassed by the MSGMN entrypoint.
 
 import csv
 from collections import defaultdict
@@ -102,3 +111,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+'''

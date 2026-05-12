@@ -1,4 +1,26 @@
-"""Run CPU-friendly benchmark comparisons for ESN, GCRN, and hybrid reservoirs."""
+"""Run the Multi-Scale Grid Memory Network benchmark suite.
+
+The older GCRN smoke benchmark is in experiments/run_benchmarks_v2.py, and the
+previous MGRN benchmark can be run with experiments/run_mgrn_benchmarks.py.
+"""
+
+from __future__ import annotations
+
+import torch
+
+from msgmn_experiment_lib import run_msgmn_benchmark_suite
+
+
+def main() -> None:
+    torch.set_num_threads(max(1, min(torch.get_num_threads(), 4)))
+    run_msgmn_benchmark_suite(seed=123, small=False)
+
+
+if __name__ == "__main__":
+    main()
+    raise SystemExit
+
+'''Legacy code below is intentionally bypassed when this file is executed.
 
 from __future__ import annotations
 
@@ -208,3 +230,4 @@ def run_all(seed: int = 123) -> list[dict[str, object]]:
 if __name__ == "__main__":
     torch.set_num_threads(max(1, min(torch.get_num_threads(), 4)))
     run_all()
+'''

@@ -1,7 +1,7 @@
 [project]
 name = "grid-rnn"
 version = "0.1.0"
-description = "Research prototype for grid-cell-inspired reservoir recurrent networks"
+description = "Research prototype for modular grid-cell-inspired reservoir networks"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

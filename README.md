@@ -1,3 +1,173 @@
+# Multi-Scale Grid Memory Network (MSGMN)
+
+This repository is a research prototype for grid-cell-inspired reservoir/RNN
+architectures. The current main model is **Multi-Scale Grid Memory Network
+(MSGMN)** in `grid_reservoir.models.msgmn`.
+
+MSGMN is deliberately **not** an ESN hybrid. It combines three grid-inspired
+parts:
+
+- damped oscillatory memory states, which provide fading temporal traces,
+- persistent toroidal phase states, which support path-integration-like memory,
+- cross-scale beat/Fourier features, which mix grid modules without random
+  recurrent all-to-all coupling.
+
+Only the readout is trained by default with ridge regression. Recurrent and
+feature-generation parameters are fixed, so the default model avoids BPTT. This
+is an experimental prototype, not a success claim; the benchmarks are meant to
+show where the inductive bias helps and where it does not.
+
+## MSGMN Dynamics
+
+Each module has a damped oscillator branch:
+
+```text
+z_m[t+1] = rho_m R(omega_m) z_m[t] + B_m u[t]
+```
+
+with `rho_m < 1`, and a persistent phase branch:
+
+```text
+theta_m[t+1] = theta_m[t] + S_m E_m u[t] mod 2pi
+```
+
+The reservoir state concatenates raw oscillator features, oscillator Fourier
+features, phase sin/cos features, phase Fourier features, and optional
+cross-scale beat features. Feature groups are standardized with training-set
+statistics only, and the validation split selects ridge alpha plus optional
+group weights.
+
+## Commands
+
+```bash
+uv sync
+uv run pytest
+uv run python experiments/run_benchmarks.py
+uv run python experiments/run_msgmn_benchmarks.py
+uv run python experiments/ablation_msgmn.py
+uv run python experiments/plot_results.py
+```
+
+Main MSGMN outputs:
+
+- `results/msgmn_results.json`
+- `results/msgmn_results.csv`
+- `results/msgmn_ablation.json`
+- `results/msgmn_ablation.csv`
+- `results/msgmn_summary.csv`
+- `results/figures/msgmn_*.png`
+
+## Interpreting MSGMN Results
+
+Evidence for MSGMN would be improved performance over oscillatory-grid and ESN
+references on path integration, quasi-periodic prediction, long-delay memory, or
+chaotic prediction at comparable reservoir size. Evidence against it would be
+phase-only behavior, poor memory probes, unstable states, or consistent losses
+against simpler independent damped oscillators.
+
+Recent small benchmark results are mixed but encouraging: persistent phase
+features greatly improve periodic path integration, damped oscillators remain
+important for memory, and cross-scale beat features help some nonlinear tasks
+but can hurt if overweighted.
+
+---
+
+# Modular Grid Reservoir Network (MGRN)
+
+This repository now contains a research prototype for **Modular Grid Reservoir
+Network (MGRN)** in the `grid_reservoir` package. MGRN is an experimental
+reservoir/RNN architecture built from multiple damped oscillatory grid-like
+modules with optional sparse inter-module coupling.
+
+The central hypothesis is modest and testable: weakly coupled grid-cell-like
+modules may combine continuous memory, multi-scale phase coding, and sparse
+nonlinear mixing in ways that help tasks involving periodic dynamics, path
+integration, continuous latent-state tracking, and long-horizon memory. The
+code does not assume this is true; it runs benchmarks and ablations to test it.
+
+## What MGRN Is
+
+Each local module contains damped 2D oscillators:
+
+```text
+s[t+1] = rho R(omega) s[t] + B u[t]
+```
+
+with `rho < 1`, so the module has fading memory. The exposed reservoir features
+include raw oscillator states, radii, optional phase sin/cos features, and
+Fourier/grid-like nonlinear features. The main MGRN model then connects modules
+through fixed sparse inter-module recurrent connections:
+
+```text
+s_m[t+1] = local_oscillator_update + epsilon * sum_n C_mn phi(s_n[t])
+```
+
+The recurrent weights are fixed by default. Only the readout is trained with
+ridge regression, so the default experiments avoid BPTT.
+
+## Why Modular Grid Modules?
+
+Biological grid cells appear in modules with different scales and periodic
+codes. MGRN borrows that inductive bias but keeps it computationally simple:
+damped oscillators provide signed fading traces, while multi-scale frequencies
+and nonlinear features provide periodic expansion. Sparse coupling is meant to
+mix modules without turning the reservoir into an unstructured dense random RNN.
+
+This differs from:
+
+- **Vanilla ESN:** MGRN has structured oscillator modules and explicit
+  inter-module topology instead of one generic sparse random recurrent matrix.
+- **Standard trained RNN/GRU/LSTM:** the default MGRN does not train recurrent
+  dynamics with BPTT; it trains only a linear readout.
+
+## Commands
+
+```bash
+uv sync
+uv run pytest
+uv run python experiments/run_benchmarks.py
+uv run python experiments/ablation_coupling.py
+uv run python experiments/plot_results.py
+```
+
+Additional diagnostics:
+
+```bash
+uv run python experiments/memory_probe.py
+uv run python experiments/ablation_modules.py
+```
+
+Main outputs:
+
+- `results/results.json`
+- `results/results.csv`
+- `results/ablation_coupling.json`
+- `results/ablation_coupling.csv`
+- `results/memory_probe.json`
+- `results/memory_probe.csv`
+- `results/figures/`
+
+## Interpreting Results
+
+Evidence for the hypothesis would look like:
+
+- `epsilon=0` independent modules work but are under-mixed,
+- small nonzero `epsilon` improves some tasks,
+- large `epsilon` hurts performance or destabilizes/collapses states,
+- MGRN or ESN+MGRN beats ESN on grid-relevant tasks without losing badly on
+  NARMA or chaotic prediction.
+
+Evidence against the hypothesis would be: coupling consistently worsens
+performance, memory capacity collapses, states explode/vanish, or a tuned ESN
+dominates at similar reservoir size and readout complexity.
+
+The current code is a prototype, not a success claim. Early runs should be read
+as diagnostics for which inductive biases are useful.
+
+---
+
+## Previous GCRN Prototype Notes
+
 # Grid RNN: GridCell Reservoir Network prototype
 
 This repository is a research prototype for a grid-cell-inspired recurrent

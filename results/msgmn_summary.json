@@ -1,0 +1,37 @@
+[
+  {
+    "benchmark": "delayed_memory_50",
+    "best_model": "osc_grid",
+    "best_nrmse": 0.8732068538665771,
+    "msgmn_nrmse": 0.922681987285614,
+    "msgmn_rank": 4
+  },
+  {
+    "benchmark": "mackey_glass",
+    "best_model": "msgmn",
+    "best_nrmse": 0.002845032839104533,
+    "msgmn_nrmse": 0.002845032839104533,
+    "msgmn_rank": 1
+  },
+  {
+    "benchmark": "narma_10",
+    "best_model": "msgmn",
+    "best_nrmse": 0.35012778639793396,
+    "msgmn_nrmse": 0.35012778639793396,
+    "msgmn_rank": 1
+  },
+  {
+    "benchmark": "path_integration_2d",
+    "best_model": "msgmn",
+    "best_nrmse": 0.006166230887174606,
+    "msgmn_nrmse": 0.006166230887174606,
+    "msgmn_rank": 1
+  },
+  {
+    "benchmark": "quasiperiodic_h10",
+    "best_model": "independent_grid",
+    "best_nrmse": 0.0012631522258743644,
+    "msgmn_nrmse": 0.001557626179419458,
+    "msgmn_rank": 2
+  }
+]
